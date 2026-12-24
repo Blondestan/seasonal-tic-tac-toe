@@ -1,0 +1,317 @@
+:root {
+  --paper: #fbf0d9;
+  --ink: #3a2a1c;
+  --accent: #c93b66;
+  --second: #4d7a2f;
+  --ground: #86b84f;
+  --rod: #8a5a35;
+  --display: 'Grenze Gotisch', serif;
+  --text: 'Alegreya', serif;
+}
+[data-season='summer'] {
+  --paper: #ecd19c;
+  --ink: #35210f;
+  --accent: #b2362a;
+  --second: #0f6f86;
+  --ground: #1b9db4;
+  --rod: #5b3a22;
+}
+[data-season='autumn'] {
+  --paper: #f1dbb0;
+  --ink: #3b2113;
+  --accent: #ad4318;
+  --second: #6b2140;
+  --ground: #b98b3e;
+  --rod: #6d4527;
+}
+[data-season='winter'] {
+  --paper: #f8f4ea;
+  --ink: #1f2b38;
+  --accent: #b0232c;
+  --second: #1f5a41;
+  --ground: #eaf2f9;
+  --rod: #1f5a41;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+body {
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 1.125rem/1.45 var(--text);
+}
+p {
+  margin: 0;
+}
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  touch-action: manipulation;
+}
+#world {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Board buttons sit over the 3D plots. */
+.cell {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: transparent;
+  cursor: pointer;
+}
+.cell[aria-disabled='true'] {
+  cursor: default;
+}
+.cell[aria-disabled='false']:hover {
+  box-shadow: 0 0 0 4px var(--paper);
+}
+.cell:focus-visible {
+  outline: 4px solid var(--ink);
+  outline-offset: 0;
+  box-shadow: 0 0 0 9px var(--paper);
+}
+
+.sign {
+  position: absolute;
+  top: max(1rem, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  padding: 0.5rem 1.5rem 0.6rem;
+  border-inline: 9px solid var(--rod);
+  border-radius: 5px;
+  background: var(--paper);
+  box-shadow: 0 5px 14px rgb(0 0 0 / 0.25);
+  text-align: center;
+  pointer-events: none;
+}
+#status {
+  font: 600 1.6rem/1.15 var(--display);
+}
+#score {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  position: absolute;
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 0.75rem;
+}
+button {
+  font-family: inherit;
+}
+.seal,
+.tag {
+  min-height: 2.75rem;
+  padding: 0.4rem 1.4rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  font: 600 1.4rem/1.2 var(--display);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.seal[hidden] {
+  display: none;
+}
+.seal {
+  background: var(--accent);
+  color: #fff;
+}
+.seal:hover {
+  background: color-mix(in srgb, var(--accent) 85%, #000);
+}
+.tag {
+  background: var(--paper);
+  color: var(--ink);
+}
+.tag:hover {
+  background: color-mix(in srgb, var(--paper) 88%, var(--ink));
+}
+.actions button {
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+}
+
+/* The scroll */
+#scroll {
+  width: min(33rem, 100vw - 1.5rem);
+  max-width: none;
+  max-height: none;
+  height: fit-content;
+  margin: auto;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+#scroll::backdrop {
+  background: rgb(0 0 0 / 0.28);
+}
+.rod {
+  position: relative;
+  z-index: 1;
+  height: 1.5rem;
+  border-radius: 6px;
+  background: linear-gradient(
+    color-mix(in srgb, var(--rod) 70%, #fff),
+    var(--rod) 45%,
+    color-mix(in srgb, var(--rod) 65%, #000)
+  );
+  box-shadow: 0 4px 9px rgb(0 0 0 / 0.3);
+}
+.rod::before,
+.rod::after {
+  content: '';
+  position: absolute;
+  top: -0.25rem;
+  width: 1.1rem;
+  height: 2rem;
+  border-radius: 7px;
+  background: var(--accent);
+}
+.rod::before {
+  left: -0.35rem;
+}
+.rod::after {
+  right: -0.35rem;
+}
+.paper {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-inline: 1.1rem;
+  transition: grid-template-rows 0.65s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.unrolled .paper {
+  grid-template-rows: 1fr;
+}
+.sheet {
+  min-height: 0;
+  max-height: calc(100dvh - 5rem);
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.1), transparent 7% 93%, rgb(0 0 0 / 0.1)),
+    var(--paper);
+}
+.unrolled .sheet {
+  overflow-y: auto;
+}
+.written {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding: 1.25rem clamp(1.1rem, 6vw, 2.75rem) 1.5rem;
+  text-align: center;
+}
+.garland {
+  display: none;
+  width: min(20rem, 100%);
+}
+[data-season='spring'] .garland[data-for='spring'],
+[data-season='summer'] .garland[data-for='summer'],
+[data-season='autumn'] .garland[data-for='autumn'],
+[data-season='winter'] .garland[data-for='winter'] {
+  display: block;
+}
+h1 {
+  margin: 0;
+  font: 600 clamp(2rem, 8vw, 2.7rem)/1.05 var(--display);
+  text-wrap: balance;
+}
+#scroll-intro {
+  max-width: 25rem;
+  text-wrap: pretty;
+}
+fieldset {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  text-align: left;
+}
+legend {
+  margin-bottom: 0.3rem;
+  padding: 0;
+  font-weight: 700;
+}
+label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.1rem;
+  cursor: pointer;
+}
+input[type='radio'] {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.seasons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 1.1rem;
+}
+.seasons a {
+  padding: 0.35rem 0;
+  color: var(--ink);
+  text-underline-offset: 0.2em;
+}
+.seasons a[aria-current] {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* Without 3D the same buttons become a plain board. */
+.flat #world {
+  display: none;
+}
+.flat #board {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, min(26vmin, 9rem));
+  grid-auto-rows: min(26vmin, 9rem);
+  place-content: center;
+  gap: 0.5rem;
+}
+.flat .cell {
+  position: static;
+  transform: none;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--accent);
+  font: 600 min(20vmin, 6rem)/1 var(--display);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper {
+    transition: none;
+  }
+}
