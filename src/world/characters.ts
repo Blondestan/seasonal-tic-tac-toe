@@ -1,0 +1,207 @@
+import { Group } from 'three';
+import type { Season } from '../season';
+import { Model } from './model';
+import { scarecrow } from './props';
+
+const HOODIE = '#3b3a40';
+const HOODIE_SHADE = '#2d2c31';
+const SKIN = '#e8b48c';
+const HAIR = '#4a2f20';
+const FRAME = '#17171a';
+
+/** Dave, after the profile picture: brown curls, dark glasses, a short beard and a charcoal hoodie. */
+export class Player {
+  readonly root = new Group();
+  private readonly body = new Group();
+  private readonly legs: Group[] = [];
+  private readonly arms: Group[] = [];
+  private readonly boat: Group | null = null;
+  private stride = 0;
+
+  constructor(private readonly season: Season) {
+    this.body.add(torso(season).build(), head().build());
+    for (const side of [-1, 1]) {
+      this.legs.push(this.limb(leg(season === 'winter'), side * 0.16, 0.55));
+      this.arms.push(this.limb(arm(season === 'winter'), side * 0.37, 1.12));
+    }
+    this.root.add(this.body);
+    if (season === 'summer') {
+      this.boat = rowingBoat().build();
+      this.root.add(this.boat);
+      this.body.scale.setScalar(0.72);
+      this.body.position.set(0, 0.12, -0.1);
+    }
+  }
+
+  /** Moves the limbs for the current speed. `time` is in seconds. */
+  animate(speed: number, delta: number, time: number, cheer: number): void {
+    const effort = Math.min(speed / 4, 1);
+    this.stride += speed * delta * 2.6;
+    const swing = Math.sin(this.stride) * 0.75 * effort;
+    const [leftLeg, rightLeg] = this.legs;
+    const [leftArm, rightArm] = this.arms;
+    if (!leftLeg || !rightLeg || !leftArm || !rightArm) return;
+
+    if (this.season === 'summer') {
+      this.root.rotation.z = Math.sin(time * 1.7) * 0.05;
+      this.root.position.y = Math.sin(time * 2.1) * 0.05;
+    } else if (this.season === 'winter') {
+      this.body.rotation.x = effort * 0.22;
+      leftArm.rotation.x = rightArm.rotation.x = -0.5 + swing * 0.7;
+    } else {
+      leftLeg.rotation.x = swing;
+      rightLeg.rotation.x = -swing;
+      leftArm.rotation.x = -swing;
+      rightArm.rotation.x = swing;
+      this.body.position.y = Math.abs(Math.cos(this.stride)) * 0.05 * effort;
+    }
+
+    leftArm.rotation.z = -0.12 - cheer * 2.5;
+    rightArm.rotation.z = 0.12 + cheer * 2.5;
+    if (cheer > 0) this.root.position.y = Math.abs(Math.sin(time * 8)) * 0.4 * cheer;
+    else if (this.season !== 'summer') this.root.position.y = 0;
+  }
+
+  private limb(model: Model, x: number, y: number): Group {
+    const joint = model.build();
+    joint.position.set(x, y, 0);
+    this.body.add(joint);
+    return joint;
+  }
+}
+
+function torso(season: Season): Model {
+  const model = new Model()
+    .box([0.62, 0.66, 0.36], HOODIE, { at: [0, 0.86, 0] })
+    .box([0.22, 0.4, 0.02], '#8b8783', { at: [0, 1, 0.185] })
+    .box([0.03, 0.26, 0.03], '#d9d4cc', { at: [-0.13, 0.98, 0.2] })
+    .box([0.03, 0.26, 0.03], '#d9d4cc', { at: [0.13, 0.98, 0.2] })
+    .box([0.07, 0.07, 0.02], '#3f78a8', { at: [0.21, 1.02, 0.19] })
+    .box([0.07, 0.07, 0.02], '#f2c63d', { at: [0.25, 0.97, 0.195] })
+    .ball(0.26, HOODIE_SHADE, { at: [0, 1.16, -0.2], size: [1.2, 0.7, 0.7] });
+  if (season === 'winter') {
+    model
+      .ring(0.2, 0.08, '#b0232c', { at: [0, 1.24, 0], turn: [Math.PI / 2, 0, 0] }, 10)
+      .box([0.13, 0.42, 0.06], '#b0232c', { at: [-0.14, 1.02, 0.23], turn: [0, 0, 0.1] });
+  }
+  return model;
+}
+
+function head(): Model {
+  const model = new Model()
+    .ball(0.36, SKIN, { at: [0, 1.56, 0], size: [0.95, 1.05, 0.95] }, 2)
+    .ball(0.33, '#6b4632', { at: [0, 1.43, 0.045], size: [0.98, 0.72, 0.98] }, 2)
+    .box([0.2, 0.05, 0.05], '#c98574', { at: [0, 1.42, 0.345] })
+    .box([0.08, 0.12, 0.08], SKIN, { at: [0, 1.55, 0.36] });
+  for (const side of [-1, 1]) {
+    model
+      .box([0.1, 0.1, 0.03], '#fffaf0', { at: [side * 0.14, 1.62, 0.32] })
+      .box([0.06, 0.08, 0.03], '#3a2316', { at: [side * 0.14, 1.62, 0.34] })
+      .ring(0.115, 0.024, FRAME, { at: [side * 0.145, 1.62, 0.365] }, 8)
+      .box([0.03, 0.03, 0.34], FRAME, { at: [side * 0.31, 1.64, 0.2] })
+      .box([0.16, 0.035, 0.04], HAIR, { at: [side * 0.145, 1.78, 0.33], turn: [0, 0, -side * 0.1] })
+      .ball(0.08, SKIN, { at: [side * 0.35, 1.56, 0] });
+  }
+  model.box([0.07, 0.03, 0.03], FRAME, { at: [0, 1.64, 0.375] });
+  for (let i = 0; i < 26; i++) {
+    // A spiral over the top and back of the head, open at the face.
+    const drop = i / 26;
+    const angle = i * 2.4;
+    const reach = 0.12 + drop * 0.24;
+    const z = Math.sin(angle) * reach;
+    const y = 2 - drop * 0.4;
+    if (z > 0.12 && y < 1.86) continue;
+    model.ball(0.14, i % 3 ? HAIR : '#5c3c29', { at: [Math.cos(angle) * reach, y, z - 0.03] });
+  }
+  return model;
+}
+
+function leg(onSki: boolean): Model {
+  const model = new Model()
+    .box([0.22, 0.46, 0.24], '#34507a', { at: [0, -0.22, 0] })
+    .box([0.24, 0.13, 0.36], '#f4efe6', { at: [0, -0.48, 0.05] });
+  if (onSki) {
+    model
+      .box([0.17, 0.04, 1.7], '#b0232c', { at: [0, -0.56, 0.1] })
+      .box([0.17, 0.04, 0.3], '#b0232c', { at: [0, -0.5, 1.05], turn: [-0.45, 0, 0] });
+  }
+  return model;
+}
+
+function arm(withPole: boolean): Model {
+  const model = new Model()
+    .box([0.17, 0.5, 0.2], HOODIE_SHADE, { at: [0, -0.22, 0] })
+    .ball(0.1, withPole ? '#b0232c' : SKIN, { at: [0, -0.51, 0] });
+  if (withPole) model.tube(0.02, 0.02, 1.25, '#26303a', { at: [0, -0.62, -0.18], turn: [0.45, 0, 0] }, 5);
+  return model;
+}
+
+function rowingBoat(): Model {
+  return new Model()
+    .tube(0.5, 0.34, 0.36, '#7a4a28', { at: [0, 0.1, 0], size: [0.85, 1, 1.7] }, 10)
+    .ring(0.5, 0.05, '#e3b04b', { at: [0, 0.28, 0], turn: [Math.PI / 2, 0, 0], size: [0.85, 1.7, 1] }, 12)
+    .tube(0.04, 0.05, 1.9, '#4f3421', { at: [0, 1.1, -0.5] }, 6)
+    .box([0.95, 0.95, 0.05], '#fbf3df', { at: [0, 1.4, -0.44], turn: [-0.08, 0, 0] })
+    .box([0.36, 0.22, 0.03], '#b2362a', { at: [0.2, 2.02, -0.5] });
+}
+
+/** The computer's side: an animal or figure that hops when it moves. */
+export function buildRival(season: Season): Group {
+  const builders = { spring: rabbit, summer: crab, autumn: scarecrow, winter: snowman };
+  return builders[season]().build();
+}
+
+function rabbit(): Model {
+  const fur = '#f4ece0';
+  const model = new Model()
+    .ball(0.45, fur, { at: [0, 0.42, 0], size: [0.9, 0.95, 1.05] })
+    .ball(0.33, fur, { at: [0, 0.98, 0.18] })
+    .ball(0.15, '#fffdf8', { at: [0, 0.35, -0.5] })
+    .ball(0.05, '#c93b66', { at: [0, 0.96, 0.51] }, 0);
+  for (const side of [-1, 1]) {
+    model
+      .ball(0.13, fur, { at: [side * 0.13, 1.48, 0.1], size: [0.7, 2.6, 0.5], turn: [0, 0, -side * 0.12] })
+      .ball(0.08, '#f3b6c4', { at: [side * 0.13, 1.48, 0.15], size: [0.6, 2.8, 0.4], turn: [0, 0, -side * 0.12] })
+      .ball(0.05, '#2a1a10', { at: [side * 0.14, 1.06, 0.47] })
+      .ball(0.15, fur, { at: [side * 0.24, 0.1, 0.32], size: [0.9, 0.7, 1.5] });
+  }
+  return model;
+}
+
+function crab(): Model {
+  const shell = '#d9482f';
+  const model = new Model()
+    .tube(1, 1.35, 0.4, '#ecd19c', { at: [0, 0.02, 0] }, 12)
+    .ball(0.5, shell, { at: [0, 0.6, 0], size: [1.25, 0.65, 0.9] })
+    .box([0.4, 0.12, 0.3], '#1d1a1a', { at: [0, 0.95, 0] })
+    .box([0.75, 0.2, 0.06], '#1d1a1a', { at: [0, 1.06, 0.02] });
+  for (const side of [-1, 1]) {
+    model
+      .box([0.05, 0.24, 0.05], shell, { at: [side * 0.2, 0.9, 0.34] })
+      .ball(0.09, '#fffaf0', { at: [side * 0.2, 1.03, 0.36] })
+      .ball(0.05, '#1d1a1a', { at: [side * 0.2, 1.04, 0.43] })
+      .ball(0.24, shell, { at: [side * 0.85, 0.78, 0.35], size: [0.8, 1.1, 0.6] })
+      .tube(0, 0.12, 0.3, shell, { at: [side * 0.78, 1.1, 0.38], turn: [0, 0, side * 0.3] }, 5);
+    for (const z of [-0.25, 0, 0.25]) model.box([0.45, 0.07, 0.07], shell, { at: [side * 0.7, 0.35, z], turn: [0, 0, -side * 0.6] });
+  }
+  return model;
+}
+
+function snowman(): Model {
+  const model = new Model()
+    .ball(0.62, '#f7fbff', { at: [0, 0.52, 0] })
+    .ball(0.44, '#f7fbff', { at: [0, 1.28, 0] })
+    .ball(0.32, '#f7fbff', { at: [0, 1.85, 0] })
+    .tube(0, 0.07, 0.4, '#e07b22', { at: [0, 1.84, 0.46], turn: [Math.PI / 2, 0, 0] }, 6)
+    .ring(0.3, 0.09, '#1f5a41', { at: [0, 1.6, 0], turn: [Math.PI / 2, 0, 0] }, 12)
+    .tube(0.44, 0.44, 0.05, '#26303a', { at: [0, 2.1, 0] }, 12)
+    .tube(0.28, 0.28, 0.42, '#26303a', { at: [0, 2.32, 0] }, 12)
+    .tube(0.29, 0.29, 0.1, '#b0232c', { at: [0, 2.18, 0] }, 12);
+  for (const side of [-1, 1]) {
+    model
+      .ball(0.05, '#17171a', { at: [side * 0.12, 1.94, 0.28] })
+      .box([0.75, 0.06, 0.06], '#4f3421', { at: [side * 0.7, 1.45, 0], turn: [0, 0, side * 0.5] });
+  }
+  for (const y of [1.15, 1.35]) model.ball(0.05, '#17171a', { at: [0, y, 0.43] });
+  return model;
+}
