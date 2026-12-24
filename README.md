@@ -6,7 +6,7 @@ You can play against an easy opponent, an unbeatable one, or a friend on the sam
 
 ## Run it
 
-You need Node.js 22.12 or newer. Python 3 is only needed to change the scenery.
+You need Node.js 22.13 or newer. Python 3 is only needed to change the scenery.
 
 ```sh
 npm ci
