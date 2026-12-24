@@ -10,8 +10,7 @@ const ROLL_MILLISECONDS = 650;
 /** The parchment scroll that greets the visitor. It rolls away when they go outside. */
 export class Scroll {
   private readonly dialog = find('#scroll', HTMLDialogElement);
-  private readonly form = find('#scroll-form', HTMLFormElement);
-  private rolling = false;
+  private rolling = 0;
 
   constructor(
     words: Words,
@@ -23,13 +22,22 @@ export class Scroll {
     find('#scroll-intro', HTMLElement).textContent = words.intro;
     const begin = find('#begin', HTMLButtonElement);
     begin.textContent = words.begin;
-    // A plain click, because a sandboxed iframe without allow-forms never fires submit.
     begin.addEventListener('click', () => this.close());
     find(`.seasons a[data-to="${season}"]`, HTMLAnchorElement).setAttribute('aria-current', 'page');
 
+    find('.scroll fieldset', HTMLFieldSetElement).addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') this.close();
+    });
     this.dialog.addEventListener('cancel', (event) => {
       event.preventDefault();
       this.close();
+    });
+    // Browsers may let Escape close a dialog at once, so everything that follows closing starts here.
+    this.dialog.addEventListener('close', () => {
+      window.clearTimeout(this.rolling);
+      this.rolling = 0;
+      this.dialog.classList.remove('unrolled');
+      this.onClose(this.opponent());
     });
     this.dialog.addEventListener('click', (event) => {
       if (event.target === this.dialog) this.close();
@@ -46,20 +54,12 @@ export class Scroll {
 
   private close(): void {
     if (this.rolling) return;
-    this.rolling = true;
     this.dialog.classList.remove('unrolled');
-    window.setTimeout(
-      () => {
-        this.rolling = false;
-        this.dialog.close();
-        this.onClose(this.opponent());
-      },
-      this.calm ? 0 : ROLL_MILLISECONDS,
-    );
+    this.rolling = window.setTimeout(() => this.dialog.close(), this.calm ? 0 : ROLL_MILLISECONDS);
   }
 
   private opponent(): Opponent {
-    const chosen = new FormData(this.form).get('opponent');
+    const chosen = find('input[name="opponent"]:checked', HTMLInputElement).value;
     return OPPONENTS.find((option) => option === chosen) ?? 'easy';
   }
 }

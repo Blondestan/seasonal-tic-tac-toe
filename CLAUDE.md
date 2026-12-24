@@ -21,6 +21,6 @@ A static Three.js and TypeScript game. No framework, server, storage or network 
 - Scenery variety comes from the Python generator. To add a prop, write a builder in `props.ts` and name it in a recipe.
 - Keep the content security policy in `vite.config.ts` strict. No inline scripts or styles, HTML parsing, outside hosts or storage.
 - Treat address options as hostile. Compare them with a fixed list.
-- Sandboxed frames never fire `submit`, so use button clicks.
+- Sandboxed frames never submit forms, so use plain buttons.
 - Every bug fix comes with a test that fails without it. Don't duplicate code.
 - Pin GitHub Actions to commit hashes. Use small commits with clear messages.

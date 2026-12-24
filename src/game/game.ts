@@ -1,5 +1,5 @@
 import type { Season } from '../season';
-import { BoardView } from '../ui/board';
+import { BoardView, describeCell } from '../ui/board';
 import { find } from '../ui/dom';
 import { type Opponent, Scroll } from '../ui/scroll';
 import { WORDS, type Words } from '../words';
@@ -22,6 +22,7 @@ export class Game {
   private match = new Match();
   private opponent: Opponent | null = null;
   private thinking = 0;
+  private rivalCell: number | null = null;
 
   constructor(
     private readonly season: Season,
@@ -37,7 +38,10 @@ export class Game {
     );
     this.scroll = new Scroll(this.words, season, this.calm, (opponent) => this.playAgainst(opponent));
     this.again.addEventListener('click', () => this.nextRound());
-    find('#open-scroll', HTMLButtonElement).addEventListener('click', () => this.scroll.open());
+    find('#open-scroll', HTMLButtonElement).addEventListener('click', (event) => {
+      // The second half of a double click on "Play again" can land here as the buttons move.
+      if (event.detail < 2) this.scroll.open();
+    });
   }
 
   start(): void {
@@ -70,6 +74,7 @@ export class Game {
   private leaveWorld(): void {
     this.world?.dispose();
     this.world = null;
+    this.board.layOver([]);
     document.documentElement.classList.add('flat');
   }
 
@@ -88,6 +93,7 @@ export class Game {
 
   private beginRound(): void {
     window.clearTimeout(this.thinking);
+    this.rivalCell = null;
     this.refresh();
     this.letRivalMove();
   }
@@ -107,7 +113,8 @@ export class Game {
     const skill = this.opponent;
     if (!this.isRivalTurn() || skill === null || skill === 'friend') return;
     this.thinking = window.setTimeout(() => {
-      this.match.play(chooseCell(this.match.board, 'O', skill));
+      this.rivalCell = chooseCell(this.match.board, 'O', skill);
+      this.match.play(this.rivalCell);
       this.world?.hopRival();
       this.refresh();
     }, THINKING_MILLISECONDS);
@@ -116,7 +123,7 @@ export class Game {
   private refresh(): void {
     const { board, outcome, scores } = this.match;
     const [first, second] = this.playerNames();
-    this.board.show(board, outcome.kind !== 'playing' || this.isRivalTurn());
+    this.board.show(board, outcome.kind !== 'playing' || this.isRivalTurn(), outcome.kind === 'win' ? outcome.line : []);
     this.status.textContent = this.statusText();
     this.score.textContent = `${first} ${scores.X}, ${second} ${scores.O}, draws ${scores.draw}`;
     this.again.hidden = outcome.kind === 'playing';
@@ -142,6 +149,9 @@ export class Game {
     if (this.opponent === 'friend') {
       return `${turn === 'X' ? first : second}, place your ${this.words.marks[turn]}.`;
     }
-    return turn === 'X' ? 'Your turn. Pick a spot.' : `${second} is thinking.`;
+    if (turn === 'O') return `${second} is thinking.`;
+    return this.rivalCell === null
+      ? 'Your turn. Pick a spot.'
+      : `${second} took ${describeCell(this.rivalCell)}. Your turn.`;
   }
 }

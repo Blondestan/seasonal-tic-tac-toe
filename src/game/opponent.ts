@@ -1,4 +1,4 @@
-import { type Board, type Mark, freeCells, otherMark, outcomeOf, placeMark } from './rules';
+import { type Board, CELL_COUNT, type Mark, freeCells, otherMark, outcomeOf, placeMark } from './rules';
 
 export type Skill = 'easy' | 'unbeatable';
 export type RandomSource = () => number;
@@ -26,6 +26,8 @@ function easyCells(board: Board, mark: Mark, free: number[]): number[] {
 }
 
 function bestCells(board: Board, mark: Mark, free: number[]): number[] {
+  // Every opening leads to a draw, so searching the empty board would only freeze the animation.
+  if (free.length === CELL_COUNT) return free;
   const scored = free.map((cell) => ({ cell, score: -bestScore(placeMark(board, cell, mark), otherMark(mark)) }));
   const best = Math.max(...scored.map(({ score }) => score));
   return scored.filter(({ score }) => score === best).map(({ cell }) => cell);

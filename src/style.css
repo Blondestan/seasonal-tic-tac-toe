@@ -5,7 +5,7 @@
   --second: #4d7a2f;
   --ground: #86b84f;
   --rod: #8a5a35;
-  --display: 'Grenze Gotisch', serif;
+  --display: 'Almendra', serif;
   --text: 'Alegreya', serif;
 }
 [data-season='summer'] {
@@ -107,7 +107,7 @@ p {
   pointer-events: none;
 }
 #status {
-  font: 600 1.6rem/1.15 var(--display);
+  font: 700 1.6rem/1.15 var(--display);
 }
 #score {
   font-size: 1rem;
@@ -131,7 +131,7 @@ button {
   padding: 0.4rem 1.4rem 0.5rem;
   border: 0;
   border-radius: 6px;
-  font: 600 1.4rem/1.2 var(--display);
+  font: 700 1.4rem/1.2 var(--display);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -239,7 +239,7 @@ button {
 }
 h1 {
   margin: 0;
-  font: 600 clamp(2rem, 8vw, 2.7rem)/1.05 var(--display);
+  font: 700 clamp(2rem, 8vw, 2.7rem)/1.05 var(--display);
   text-wrap: balance;
 }
 #scroll-intro {
@@ -294,10 +294,12 @@ input[type='radio'] {
 }
 .flat #board {
   position: absolute;
-  inset: 0;
+  /* Leaves room for the sign above and the buttons below. */
+  inset: 6rem 0 5rem;
+  --cell: min(28vw, (100dvh - 12rem) / 3, 9rem);
   display: grid;
-  grid-template-columns: repeat(3, min(26vmin, 9rem));
-  grid-auto-rows: min(26vmin, 9rem);
+  grid-template-columns: repeat(3, var(--cell));
+  grid-auto-rows: var(--cell);
   place-content: center;
   gap: 0.5rem;
 }
@@ -307,7 +309,11 @@ input[type='radio'] {
   border-radius: 8px;
   background: var(--paper);
   color: var(--accent);
-  font: 600 min(20vmin, 6rem)/1 var(--display);
+  font: 700 calc(var(--cell) * 0.7) / 1 var(--display);
+}
+.flat .cell.winning {
+  background: var(--accent);
+  color: var(--paper);
 }
 
 @media (prefers-reduced-motion: reduce) {

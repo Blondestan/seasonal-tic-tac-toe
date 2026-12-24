@@ -45,7 +45,7 @@ test('the computer answers, and ignores clicks while it thinks', async ({ page }
     const cells = document.querySelectorAll<HTMLButtonElement>('.cell');
     cells.forEach((button) => button.click());
   });
-  await expect(status(page)).toHaveText('Your turn. Pick a spot.');
+  await expect(status(page)).toHaveText(/^Rabbit took row \d, column \d\. Your turn\.$/);
   await expect(page.locator('.cell', { hasText: 'X' })).toHaveCount(1);
   await expect(page.locator('.cell', { hasText: 'O' })).toHaveCount(1);
 });
@@ -72,7 +72,7 @@ test('plays with the keyboard alone', async ({ page }) => {
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(cell(page, 5)).toHaveAccessibleName('Row 2, column 2, candy canes');
+  await expect(cell(page, 5)).toHaveAccessibleName('row 2, column 2, candy canes');
 });
 
 test('clicking beside the scroll, or Escape, goes outside', async ({ page }) => {
@@ -82,6 +82,38 @@ test('clicking beside the scroll, or Escape, goes outside', async ({ page }) => 
   await page.locator('#open-scroll').click();
   await page.keyboard.press('Escape');
   await expect(page.locator('#scroll')).toBeHidden();
+});
+
+test('leaving at once with Escape does not wipe the first move', async ({ page }) => {
+  await page.goto('/?season=spring');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#scroll')).toBeHidden();
+  await cell(page, 5).click();
+  await expect(status(page)).toContainText('Rabbit took');
+  await expect(cell(page, 5)).toHaveText('X');
+});
+
+test('a double click or a held Enter on "Play again" does nothing more', async ({ page }) => {
+  await page.goto('/?season=spring');
+  await goOutside(page, 'friend');
+  const winRound = async (moves: number[]) => {
+    for (const number of moves) await cell(page, number).click();
+  };
+  await winRound([1, 4, 2, 5, 3]);
+  const box = await page.locator('#again').boundingBox();
+  if (!box) throw new Error('"Play again" is not visible');
+  await page.mouse.dblclick(box.x + box.width * 0.8, box.y + box.height / 2);
+  await expect(status(page)).toContainText('Player 2, place');
+  await expect(page.locator('#scroll')).toBeHidden();
+
+  await winRound([1, 4, 2, 5, 3]);
+  await page.locator('#again').focus();
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(status(page)).toContainText('Player 1, place');
+  await expect(page.locator('.cell', { hasText: /X|O/ })).toHaveCount(0);
 });
 
 test('a hostile address cannot inject anything', async ({ page }) => {
@@ -140,15 +172,42 @@ test('works inside the sandboxed frame that the personal page uses', async ({ pa
   expect(problems.filter((problem) => !/focus/i.test(problem))).toEqual([]);
 });
 
-test('becomes a plain board when 3D is unavailable', async ({ page }) => {
-  await page.addInitScript(() => {
-    HTMLCanvasElement.prototype.getContext = () => null;
+for (const viewport of [
+  { width: 740, height: 340 },
+  { width: 320, height: 568 },
+]) {
+  test(`becomes a plain board without 3D at ${viewport.width} by ${viewport.height}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      HTMLCanvasElement.prototype.getContext = () => null;
+    });
+    await page.setViewportSize(viewport);
+    await page.goto('/?season=spring');
+    await expect(page.locator('html')).toHaveClass(/flat/);
+    await goOutside(page, 'friend');
+    // Corners of the middle cells are where the sign and the buttons once covered the board.
+    await cell(page, 2).click({ position: { x: 5, y: 5 } });
+    await expect(cell(page, 2)).toHaveText('X');
+    const { height = 0 } = (await cell(page, 8).boundingBox()) ?? {};
+    await cell(page, 8).click({ position: { x: 5, y: height - 5 } });
+    await expect(cell(page, 8)).toHaveText('O');
   });
+}
+
+test('keeps the round going on a plain board when 3D stops midway', async ({ page }) => {
   await page.goto('/?season=spring');
-  await expect(page.locator('html')).toHaveClass(/flat/);
   await goOutside(page, 'friend');
-  await cell(page, 9).click();
-  await expect(cell(page, 9)).toHaveText('X');
+  await cell(page, 1).click();
+  await page.evaluate(() => {
+    const canvas = document.querySelector('canvas');
+    canvas?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+  });
+  await expect(page.locator('html')).toHaveClass(/flat/);
+  await expect(cell(page, 1)).toHaveText('X');
+  const sizes = await page.locator('.cell').evaluateAll((cells) => cells.map((item) => item.clientWidth));
+  expect(new Set(sizes).size).toBe(1);
+  for (const number of [4, 2, 5, 3]) await cell(page, number).click();
+  await expect(status(page)).toHaveText('Player 1 wins this round.');
+  await expect(page.locator('.winning')).toHaveCount(3);
 });
 
 for (const viewport of [
