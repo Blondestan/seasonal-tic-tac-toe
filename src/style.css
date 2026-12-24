@@ -43,6 +43,10 @@ body {
   height: 100%;
   margin: 0;
 }
+html {
+  /* Phones flash a blue box over anything tapped. The game shows its own response. */
+  -webkit-tap-highlight-color: transparent;
+}
 body {
   overflow: hidden;
   background: var(--ground);
@@ -61,6 +65,9 @@ p {
   position: fixed;
   inset: 0;
   touch-action: manipulation;
+  /* A long press would otherwise select the board, which looks like the same blue box. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 #world {
   display: block;

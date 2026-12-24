@@ -150,6 +150,21 @@ test('links back to the main page, and shows no ring on hover', async ({ page })
   await expect(cell(page, 5)).toHaveCSS('box-shadow', 'none');
 });
 
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 700 } });
+
+  test('tapping leaves no coloured overlay', async ({ page }) => {
+    await page.goto('/?season=spring');
+    for (const selector of ['.cell', '#begin', '#open-scroll', '#home', '.seasons a', '#scroll label']) {
+      await expect(page.locator(selector).first()).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)');
+    }
+    await page.locator('#begin').tap();
+    await expect(page.locator('#scroll')).toBeHidden();
+    await cell(page, 5).tap();
+    await expect(cell(page, 5)).toHaveText('X');
+  });
+});
+
 test('a hostile address cannot inject anything', async ({ page }) => {
   const problems = watchForProblems(page);
   const attack = encodeURIComponent('"><img src=x onerror=document.title="hacked">');

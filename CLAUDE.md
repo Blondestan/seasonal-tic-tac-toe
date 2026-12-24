@@ -1,6 +1,6 @@
 # Seasonal tic-tac-toe
 
-A static Three.js and TypeScript game. No framework, server, storage or network requests. Dave's personal page embeds it in `<iframe sandbox="allow-scripts">` and passes `?season=`.
+A static Three.js and TypeScript game. No framework, server, storage or network requests. Dave's personal page links to it in the same tab, and its "Main page" link leads back. It must also keep working in `<iframe sandbox="allow-scripts">`.
 
 ## Commands
 
