@@ -18,6 +18,7 @@ npm run dev
 | Option | Values | Without it |
 | --- | --- | --- |
 | `season` | `spring`, `summer`, `autumn`, `winter`, `auto` | `auto`, which follows the month and the hemisphere of the device's time zone |
+| `time` | A time such as `21:30` | Follows the clock, so winter days get dark early |
 | `layout` | `0`, `1`, `2` | A random layout on each visit |
 
 ## Tests

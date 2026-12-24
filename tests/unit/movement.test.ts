@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { pushOut, shortestTurn } from '../../src/world/movement';
+import { keepClear, pushOut, shortestTurn } from '../../src/world/movement';
+import { obstaclesIn } from '../../src/world/terrain';
 
 const centre = { x: 0, z: 0 };
 
@@ -26,5 +27,17 @@ describe('movement', () => {
       boat = pushOut(moved, centre, 1.5, target);
     }
     expect(Math.hypot(target.x - boat.x, target.z - boat.z)).toBeLessThan(0.1);
+  });
+
+  it('sails past the lanterns beside the crab at night', () => {
+    const target = { x: 5.5, z: -6.2 };
+    let boat = { x: -7, z: -6.2 };
+    for (let step = 0; step < 1500; step++) {
+      const gap = Math.hypot(target.x - boat.x, target.z - boat.z) || 1;
+      const part = Math.min(0.05, gap) / gap;
+      const moved = { x: boat.x + (target.x - boat.x) * part, z: boat.z + (target.z - boat.z) * part };
+      boat = keepClear(moved, obstaclesIn('summer', [], true), target, 0.075);
+    }
+    expect(Math.hypot(target.x - boat.x, target.z - boat.z)).toBeLessThan(0.3);
   });
 });

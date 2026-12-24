@@ -4,11 +4,11 @@ type Random = () => number;
 type PropBuilder = (random: Random) => Model;
 
 const WOOD = '#7a5230';
-const DARK_WOOD = '#4f3421';
+export const DARK_WOOD = '#4f3421';
 const STONE = '#9a968c';
-const SNOW = '#f7fbff';
+export const SNOW = '#f7fbff';
 const SAND = '#ecd19c';
-const WARM_LIGHT = '#ffd27a';
+export const WARM_LIGHT = '#ffd27a';
 
 const TULIPS = ['#c93b66', '#f2b632', '#e8604c', '#f7e3ec', '#8b4fa8'] as const;
 const MAPLES = ['#ad4318', '#d9772b', '#e0a32e', '#8f2f1f'] as const;
@@ -110,7 +110,7 @@ function house(walls: string, roof: string, door: string, glow: boolean): Model 
     .box([0.45, 1.3, 0.45], STONE, { at: [0.9, 2.7, -0.5] });
   for (const x of [-0.95, 0.95]) {
     model.box([0.62, 0.62, 0.06], '#fffaf0', { at: [x, 0.95, 1.26] });
-    model.box([0.48, 0.48, 0.06], glow ? WARM_LIGHT : '#9fc6d8', { at: [x, 0.95, 1.29], glow });
+    model.box([0.48, 0.48, 0.06], glow ? WARM_LIGHT : '#9fc6d8', { at: [x, 0.95, 1.29], glow: glow && 4 });
   }
   gableRoof(model, 3.6, 3, 1.7, roof);
   return model;
@@ -197,7 +197,7 @@ function lighthouse(random: Random): Model {
   }
   return model
     .tube(0.55, 0.55, 0.1, '#35210f', { at: [0, 4.02, 0] }, 10)
-    .tube(0.3, 0.3, 0.5, WARM_LIGHT, { at: [0, 4.3, 0], glow: true }, 8)
+    .tube(0.3, 0.3, 0.5, WARM_LIGHT, { at: [0, 4.3, 0], glow: 8 }, 8)
     .tube(0, 0.5, 0.45, '#b2362a', { at: [0, 4.78, 0] }, 10);
 }
 
@@ -381,7 +381,7 @@ function snowdrift(random: Random): Model {
 function lamp(): Model {
   return new Model()
     .tube(0.05, 0.08, 1.7, '#26303a', { at: [0, 0.85, 0] }, 6)
-    .box([0.28, 0.36, 0.28], WARM_LIGHT, { at: [0, 1.85, 0], glow: true })
+    .box([0.28, 0.36, 0.28], WARM_LIGHT, { at: [0, 1.85, 0], glow: 5 })
     .tube(0, 0.28, 0.2, '#26303a', { at: [0, 2.12, 0], turn: [0, Math.PI / 4, 0] }, 4);
 }
 

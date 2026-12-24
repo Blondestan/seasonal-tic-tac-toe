@@ -1,3 +1,4 @@
+import { type Daylight, atTime, daylightAt, lightName } from '../daylight';
 import type { Season } from '../season';
 import { BoardView, describeCell } from '../ui/board';
 import { find } from '../ui/dom';
@@ -15,6 +16,8 @@ export interface Setting {
   automatic: Season;
   isAutomatic: boolean;
   layout: number;
+  /** A time of day to preview, or null to follow the clock. */
+  time: string | null;
 }
 
 /** Connects the match, the scroll, the board buttons and the 3D world. */
@@ -65,7 +68,12 @@ export class Game {
   private enterWorld(): void {
     const canvas = find('#world', HTMLCanvasElement);
     try {
-      this.world = new World(canvas, this.setting.season, this.setting.layout, this.calm);
+      this.world = new World(canvas, {
+        season: this.setting.season,
+        layout: this.setting.layout,
+        calm: this.calm,
+        daylight: () => this.daylight(),
+      });
     } catch {
       this.leaveWorld();
       return;
@@ -80,6 +88,15 @@ export class Game {
     stage.addEventListener('pointermove', follow);
     stage.addEventListener('pointerdown', follow);
     this.world.start();
+  }
+
+  /** The light of this moment. The page also names it, so that it can be seen from outside the canvas. */
+  private daylight(): Daylight {
+    const { season, time } = this.setting;
+    const now = new Date();
+    const light = daylightAt(time ? atTime(now, time) : now, season);
+    document.documentElement.dataset.light = lightName(light);
+    return light;
   }
 
   /** Falls back to a plain board when the browser cannot draw 3D. */

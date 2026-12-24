@@ -1,4 +1,5 @@
-import { Group } from 'three';
+import { Group, PointLight } from 'three';
+import { type Halos, halos } from './lamps';
 import type { Season } from '../season';
 import { Model } from './model';
 import { scarecrow } from './props';
@@ -27,6 +28,8 @@ export interface Motion {
 /** Dave, after the profile picture: brown curls, dark glasses, a short beard and a charcoal hoodie. */
 export class Player {
   readonly root = new Group();
+  /** A headlamp when both hands hold a pole, and a lantern in the hand otherwise. */
+  private readonly lamp: { holder: Group; light: PointLight; shine: Halos };
   private readonly body = new Group();
   /** Everything above the hip, so that leaning forward never tips the legs and skis. */
   private readonly upper = new Group();
@@ -50,6 +53,14 @@ export class Player {
       this.legs.push(attach(this.body, leg(onSkis), side * 0.16, HIP));
       this.arms.push(attach(chest, arm(onSkis), side * 0.37, 1.12));
     }
+    const bulb = lampModel(onSkis);
+    const holder = attach(onSkis ? chest : (this.arms[1] ?? chest), bulb, 0, onSkis ? 1.84 : -0.55);
+    const light = new PointLight('#ffd9a8', 0, 8, 1.6);
+    light.position.set(0, onSkis ? 0.3 : 0.9, 1.2);
+    const shine = halos(bulb.lamps, 1.4);
+    holder.add(light, shine);
+    holder.visible = false;
+    this.lamp = { holder, light, shine };
     this.root.add(this.body);
     if (season === 'summer') {
       this.boat = rowingBoat().build();
@@ -61,6 +72,13 @@ export class Player {
 
   get isInBoat(): boolean {
     return this.boat?.visible ?? false;
+  }
+
+  /** Turns the lamp up in the dark. `power` goes from 0 to 1. */
+  setLamp(power: number): void {
+    this.lamp.holder.visible = power > 0;
+    this.lamp.light.intensity = 4 * power;
+    this.lamp.shine.material.opacity = power;
   }
 
   animate({ speed, delta, time, cheer, ground, afloat }: Motion): void {
@@ -104,6 +122,14 @@ export class Player {
     if (left) left.rotation.x = leftAngle;
     if (right) right.rotation.x = rightAngle;
   }
+}
+
+function lampModel(onHead: boolean): Model {
+  if (onHead) return new Model().ball(0.08, '#fff1c4', { at: [0, 0, 0.36], glow: true });
+  return new Model()
+    .tube(0.1, 0.1, 0.05, '#2b2d35', { at: [0, -0.28, 0.12] }, 6)
+    .tube(0.09, 0.09, 0.2, '#ffe0a0', { at: [0, -0.15, 0.12], glow: true }, 6)
+    .tube(0, 0.13, 0.1, '#2b2d35', { at: [0, 0, 0.12] }, 6);
 }
 
 function attach(parent: Group, model: Model, x: number, y: number): Group {

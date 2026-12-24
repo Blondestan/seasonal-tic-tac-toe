@@ -15,6 +15,8 @@ A static Three.js and TypeScript game. No framework, server, storage or network 
 - `src/world`: the 3D scene. `model.ts` bakes low-poly parts, `props.ts` holds scenery, `themes.ts` holds colours.
 - `src/world/terrain.ts`: ground heights and island shores. `characters.ts` holds the player, the boat and the rivals.
 - `src/season.ts`: the season from the address, or from the month and hemisphere.
+- `src/daylight.ts` and `src/world/lighting.ts`: the light for the time of day, with the same rules and values as the personal page. Preview with `?time=21:30`.
+- `src/world/lamps.ts` bakes lamp light into shapes when it first gets dark. `nightlights.ts` holds the lanterns of each season.
 - `src/ui`: the scroll and the nine real buttons that lie over the 3D plots.
 - `src/words.ts`: all seasonal text.
 

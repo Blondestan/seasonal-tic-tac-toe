@@ -7,7 +7,7 @@ import {
   type Group,
   HemisphereLight,
   Mesh,
-  MeshLambertMaterial,
+  type Object3D,
   PCFShadowMap,
   PerspectiveCamera,
   Plane,
@@ -20,23 +20,54 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import type { Daylight } from '../daylight';
 import { type Board, CELL_COUNT } from '../game/rules';
 import type { Season } from '../season';
 import { Player, buildRival } from './characters';
 import layouts from './layouts.json';
+import { type Halos, type Lamp, bakeLamps, halos, swarm } from './lamps';
+import { moodFor } from './lighting';
 import { buildMark } from './marks';
-import { Model } from './model';
+import { Model, lampPower, solidMaterial } from './model';
+import { NIGHT_LOOKS, PROP_LIGHTS, boardLights } from './nightlights';
 import { PROPS, islet } from './props';
-import { pushOut, shortestTurn } from './movement';
+import { keepClear, shortestTurn } from './movement';
 import { seededRandom } from './random';
-import { ISLET_RADIUS, PLOT_RADIUS, SPACING, cellCentre, isAshore, standingHeight } from './terrain';
+import {
+  ISLET_RADIUS,
+  LINE,
+  PLOT_RADIUS,
+  RIVAL_SPOT,
+  SPACING,
+  cellCentre,
+  isAshore,
+  obstaclesIn,
+  standingHeight,
+} from './terrain';
 import { THEMES, type Theme } from './themes';
 
 const ROAM = { x: 7, back: -6.2, front: 5.7 };
 const DRIFT_AREA = { width: 32, height: 12, depth: 28 };
 const SPEED = 7.5;
-/** The rival keeps its spot. At sea it sits on an island of its own. */
-const RIVAL_SPOT = { x: 3.3, z: -6.4 };
+
+/** Seconds between two looks at the clock. */
+const CLOCK_STEP = 10;
+
+/** Everything that shows only in the dark. */
+interface Night {
+  parts: Object3D[];
+  shines: Halos[];
+  lampGroups: Lamp[][];
+  animate: (time: number) => unknown;
+}
+
+export interface WorldOptions {
+  season: Season;
+  layout: number;
+  calm: boolean;
+  /** The light of this moment. */
+  daylight: () => Daylight;
+}
 
 export interface CellSpot {
   x: number;
@@ -63,7 +94,7 @@ export class World {
   private readonly player: Player;
   private readonly rival: Group;
   private readonly water: Mesh | null;
-  private readonly drift: Points | null;
+  private readonly drift: Points<BufferGeometry, PointsMaterial> | null;
   private readonly marks = new Map<number, PlacedMark>();
   private readonly target = new Vector3(0, 0, ROAM.front);
   private readonly raycaster = new Raycaster();
@@ -72,24 +103,36 @@ export class World {
   private cheer = 0;
   private ashore = false;
 
+  private readonly season: Season;
+  private readonly calm: boolean;
+  private readonly sun = new DirectionalLight();
+  private readonly ambient = new HemisphereLight();
+  private readonly sky = new Color();
+  private readonly fog = new Fog(0);
+  private readonly scenery: Scenery;
+  private night: Night | null = null;
+  private nextLook = 0;
+
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly season: Season,
-    layout: number,
-    private readonly calm: boolean,
+    private readonly options: WorldOptions,
   ) {
+    const { season, layout, calm } = options;
+    this.season = season;
+    this.calm = calm;
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.theme = THEMES[season];
 
-    this.scene.background = new Color(this.theme.sky);
-    this.scene.fog = new Fog(this.theme.sky, 27, 52);
+    this.scene.background = this.sky;
+    this.scene.fog = this.fog;
     this.addLights();
 
     const ground = this.buildGround();
+    this.scenery = buildScenery(season, layout);
     this.water = season === 'summer' ? ground : null;
-    this.scene.add(ground, this.buildBoard().build(), buildScenery(season, layout).build());
+    this.scene.add(ground, this.buildBoard().build(), this.scenery.byDay.build());
 
     this.rival = buildRival(season);
     this.rival.position.set(RIVAL_SPOT.x, 0, RIVAL_SPOT.z);
@@ -127,11 +170,8 @@ export class World {
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
 
-    const fog = this.scene.fog;
-    if (fog instanceof Fog) {
-      fog.near = distance + 5;
-      fog.far = distance + 30;
-    }
+    this.fog.near = distance + 5;
+    this.fog.far = distance + 30;
   }
 
   /** Where each plot appears on screen, so real buttons can sit on top of the plots. */
@@ -171,6 +211,7 @@ export class World {
         const group = buildMark(this.season, mark).build();
         group.position.set(x, 0.25, z);
         this.scene.add(group);
+        this.lightUp(group);
         this.marks.set(index, { group, age: 0, winning: false });
       } else if (!mark && shown) {
         this.removeMark(shown);
@@ -197,6 +238,10 @@ export class World {
   private frame(time: number): void {
     const delta = Math.min(time - this.lastFrame, 0.05);
     this.lastFrame = time;
+    if (time >= this.nextLook) {
+      this.nextLook = time + CLOCK_STEP;
+      this.applyLight(this.options.daylight());
+    }
 
     this.movePlayer(delta, time);
     this.animateMarks(delta, time);
@@ -205,6 +250,7 @@ export class World {
     if (!this.calm) {
       if (this.water) this.animateWater(this.water, time);
       if (this.drift) this.animateDrift(this.drift, delta, time);
+      this.night?.animate(time);
     }
     this.renderer.render(this.scene, this.camera);
   }
@@ -227,7 +273,10 @@ export class World {
       root.position.x += (gap.x / distance) * step;
       root.position.z += (gap.z / distance) * step;
     }
-    this.keepClear(root.position, SPEED * 1.5 * delta);
+    const isDark = this.night?.parts[0]?.visible ?? false;
+    const obstacles = obstaclesIn(this.season, this.marks.keys(), isDark);
+    const clear = keepClear(root.position, obstacles, this.target, SPEED * 1.5 * delta);
+    root.position.set(clear.x, root.position.y, clear.z);
 
     const moved = { x: root.position.x - before.x, z: root.position.z - before.z };
     const speed = delta > 0 ? Math.hypot(moved.x, moved.z) / delta : 0;
@@ -242,19 +291,6 @@ export class World {
       ground: standingHeight(this.season, root.position, root.rotation.y, this.ashore),
       afloat: !this.ashore,
     });
-  }
-
-  /** Leads the player around the rival and the planted plots, without sudden jumps. */
-  private keepClear(position: Vector3, longestStep: number): void {
-    const obstacles = [...this.marks.keys()].map((index) => ({ centre: cellCentre(index), radius: PLOT_RADIUS + 0.15 }));
-    obstacles.push({ centre: RIVAL_SPOT, radius: this.season === 'summer' ? 2 : 1 });
-    for (const { centre, radius } of obstacles) {
-      const { x, z } = pushOut(position, centre, radius, this.target);
-      const distance = Math.hypot(x - position.x, z - position.z);
-      const part = distance > longestStep ? longestStep / distance : 1;
-      position.x += (x - position.x) * part;
-      position.z += (z - position.z) * part;
-    }
   }
 
   private animateMarks(delta: number, time: number): void {
@@ -291,15 +327,67 @@ export class World {
   }
 
   private addLights(): void {
-    const { sun, ambient } = this.theme;
-    const light = new DirectionalLight(sun.color, sun.strength);
-    light.position.set(...sun.from);
+    const light = this.sun;
+    light.position.set(...this.theme.sun.from);
     light.castShadow = true;
     light.shadow.mapSize.set(2048, 2048);
     light.shadow.radius = 3;
     light.shadow.normalBias = 0.04;
     Object.assign(light.shadow.camera, { left: -19, right: 19, top: 19, bottom: -15, near: 1, far: 50 });
-    this.scene.add(light, new HemisphereLight(ambient.above, ambient.below, ambient.strength));
+    this.scene.add(light, this.ambient);
+  }
+
+  private applyLight(light: Daylight): void {
+    const mood = moodFor(this.theme, light);
+    this.sky.copy(mood.sky);
+    this.fog.color.copy(mood.sky);
+    this.sun.color.copy(mood.sun);
+    this.sun.intensity = mood.sunPower;
+    this.ambient.color.copy(mood.above);
+    this.ambient.groundColor.copy(mood.below);
+    this.ambient.intensity = mood.ambient;
+    this.drift?.material.color.set(this.theme.drift.color).multiply(mood.shade);
+
+    lampPower.value = light.lamps;
+    this.player.setLamp(light.lamps);
+    if (light.lamps > 0) this.night ??= this.addNight();
+    this.night?.parts.forEach((part) => (part.visible = light.lamps > 0));
+    this.night?.shines.forEach(({ material }) => (material.opacity = light.lamps));
+  }
+
+  /** Made when it first gets dark, so a visit by day never pays for it. */
+  private addNight(): Night {
+    const { byDay, byNight, lampGroups } = this.scenery;
+    const board = boardLights(this.season);
+    const groups = [board.lamps, ...lampGroups];
+    const { flies } = NIGHT_LOOKS[this.season];
+    const wanderers = flies && !this.calm ? swarm(flies) : null;
+    const shines = [halos(board.lamps, 1.7), halos([...byDay.lamps, ...byNight.lamps], 1)];
+    if (wanderers) shines.push(wanderers.points);
+    const parts: Object3D[] = [board.build(), byNight.build(), ...shines];
+    this.scene.add(...parts);
+
+    const night = { parts, shines, lampGroups: groups, animate: (time: number) => wanderers?.points.visible && wanderers.animate(time) };
+    this.scene.traverse((item) => this.bake(item, night.lampGroups));
+    return night;
+  }
+
+  /** Lets something new catch the light of the lamps that already burn. */
+  private lightUp(group: Group): void {
+    group.updateMatrixWorld(true);
+    if (this.night) group.traverse((item) => this.bake(item, this.night?.lampGroups ?? []));
+  }
+
+  private bake(item: Object3D, groups: Lamp[][]): void {
+    // The player moves, and carries a lamp instead.
+    if (!(item instanceof Mesh) || item.material !== solidMaterial || this.isPartOfPlayer(item)) return;
+    bakeLamps(item.geometry, groups, item.getWorldPosition(new Vector3()));
+  }
+
+  private isPartOfPlayer(item: Object3D): boolean {
+    let isPart = false;
+    item.traverseAncestors((parent) => (isPart ||= parent === this.player.root));
+    return isPart;
   }
 
   private buildGround(): Mesh {
@@ -323,7 +411,7 @@ export class World {
     geometry.setAttribute('color', new BufferAttribute(colors, 3));
     geometry.computeVertexNormals();
 
-    const ground = new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true }));
+    const ground = new Mesh(geometry, solidMaterial);
     ground.receiveShadow = true;
     return ground;
   }
@@ -343,7 +431,7 @@ export class World {
       }
     }
 
-    for (const offset of [-SPACING / 2, SPACING / 2]) {
+    for (const offset of [-LINE, LINE]) {
       if (plots === null) {
         for (let along = -4.6; along <= 4.61; along += 0.92) {
           board.ball(0.11, '#fffaf0', { at: [offset, 0.06, along] }).ball(0.11, '#fffaf0', { at: [along, 0.06, offset] });
@@ -357,7 +445,7 @@ export class World {
     return board;
   }
 
-  private buildDrift(): Points {
+  private buildDrift(): Points<BufferGeometry, PointsMaterial> {
     const { color, count, size } = this.theme.drift;
     const random = seededRandom(11);
     const spots = new Float32Array(count * 3);
@@ -385,12 +473,28 @@ export class World {
   }
 }
 
-function buildScenery(season: Season, layout: number): Model {
-  const scenery = new Model();
+interface Scenery {
+  byDay: Model;
+  /** Lights that hang in the scenery only when it is dark. */
+  byNight: Model;
+  /** All lamps, day and night, with one group for each prop. */
+  lampGroups: Lamp[][];
+}
+
+function buildScenery(season: Season, layout: number): Scenery {
+  const byDay = new Model();
+  const byNight = new Model();
+  const lampGroups: Lamp[][] = [];
   (layouts[season][layout] ?? []).forEach((item, index) => {
     const [kind, x, z, turn, size] = item as [string, number, number, number, number];
     const build = PROPS[kind];
-    if (build) scenery.include(build(seededRandom(index + layout * 100)), { at: [x, 0, z], turn: [0, turn, 0], size });
+    if (!build) return;
+    const placement = { at: [x, 0, z], turn: [0, turn, 0], size } as const;
+    const before = [byDay.lamps.length, byNight.lamps.length];
+    byDay.include(build(seededRandom(index + layout * 100)), placement);
+    const lights = PROP_LIGHTS[kind];
+    if (lights) byNight.include(lights(), placement);
+    lampGroups.push([...byDay.lamps.slice(before[0]), ...byNight.lamps.slice(before[1])]);
   });
-  return scenery;
+  return { byDay, byNight, lampGroups };
 }

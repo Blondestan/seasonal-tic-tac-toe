@@ -141,6 +141,46 @@ for (const { timezoneId, season, title } of [
   });
 }
 
+for (const { address, light } of [
+  { address: '/?season=winter&time=17:30', light: 'night' },
+  { address: '/?season=summer&time=17:30', light: 'day' },
+  { address: '/?season=autumn&time=nonsense', light: 'day' },
+]) {
+  test(`the light at ${address} is ${light}`, async ({ page }) => {
+    const problems = watchForProblems(page);
+    await page.clock.setFixedTime(new Date(2026, 9, 10, 12));
+    await page.goto(address);
+    await expect(page.locator('html')).toHaveAttribute('data-light', light);
+    await goOutside(page, 'friend');
+    await cell(page, 5).click();
+    await expect(cell(page, 5)).toHaveText('X');
+    expect(problems).toEqual([]);
+  });
+}
+
+test('turns to night while the page stays open, and keeps the round', async ({ page }) => {
+  const problems = watchForProblems(page);
+  await page.clock.install({ time: new Date(2026, 11, 24, 13) });
+  await page.goto('/?season=winter');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-light', 'day');
+  await goOutside(page, 'friend');
+  await cell(page, 5).click();
+  await page.clock.setSystemTime(new Date(2026, 11, 24, 20));
+  await expect(root).toHaveAttribute('data-light', 'night', { timeout: 25_000 });
+  await cell(page, 1).click();
+  await expect(cell(page, 5)).toHaveText('X');
+  await expect(cell(page, 1)).toHaveText('O');
+  expect(problems).toEqual([]);
+});
+
+test('keeps a previewed time when the season changes', async ({ page }) => {
+  await page.goto('/?season=spring&time=22:00');
+  await page.getByRole('link', { name: 'Autumn' }).click();
+  await expect(page).toHaveURL(/season=autumn&time=22:00$/);
+  await expect(page.locator('html')).toHaveAttribute('data-light', 'night');
+});
+
 test('links back to the main page, and shows no ring on hover', async ({ page }) => {
   await page.goto('/?season=spring');
   await goOutside(page, 'friend');

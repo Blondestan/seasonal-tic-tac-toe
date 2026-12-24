@@ -3,6 +3,11 @@ export interface Spot {
   z: number;
 }
 
+export interface Obstacle {
+  centre: Spot;
+  radius: number;
+}
+
 /** The signed angle from one heading to another, always the short way round. */
 export function shortestTurn(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -22,4 +27,14 @@ export function pushOut(position: Spot, centre: Spot, radius: number, target: Sp
   const isBehind = Math.abs(shortestTurn(angle, targetAngle)) > Math.PI - 0.1;
   const outward = targetIsOutside && isBehind ? angle + 0.1 : angle;
   return { x: centre.x + Math.cos(outward) * radius, z: centre.z + Math.sin(outward) * radius };
+}
+
+/** Moves a position out of every obstacle, at most `longestStep` for each, so nothing jumps. */
+export function keepClear(position: Spot, obstacles: readonly Obstacle[], target: Spot, longestStep: number): Spot {
+  return obstacles.reduce((spot, { centre, radius }) => {
+    const outside = pushOut(spot, centre, radius, target);
+    const distance = Math.hypot(outside.x - spot.x, outside.z - spot.z);
+    const part = distance > longestStep ? longestStep / distance : 1;
+    return { x: spot.x + (outside.x - spot.x) * part, z: spot.z + (outside.z - spot.z) * part };
+  }, position);
 }

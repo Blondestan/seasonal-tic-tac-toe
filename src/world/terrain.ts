@@ -1,10 +1,25 @@
 import { CELL_COUNT } from '../game/rules';
 import type { Season } from '../season';
-import type { Spot } from './movement';
+import type { Obstacle, Spot } from './movement';
 
 export const SPACING = 3.3;
 export const PLOT_RADIUS = 1.3;
 export const ISLET_RADIUS = 1.12;
+
+/** How far the lines of the board are from its middle. */
+export const LINE = SPACING / 2;
+const LINE_END = SPACING * 1.5 + 0.35;
+
+/** Where lanterns stand at night: at both ends of each of the four lines of the board. */
+export const LANTERN_SPOTS: readonly Spot[] = [-LINE, LINE].flatMap((line) =>
+  [-LINE_END, LINE_END].flatMap((end) => [
+    { x: line, z: end },
+    { x: end, z: line },
+  ]),
+);
+
+/** The rival keeps its spot. At sea it sits on an island of its own. */
+export const RIVAL_SPOT: Spot = { x: 3.3, z: -6.4 };
 
 const PLOT_TOP = 0.23;
 const PATH_TOP = 0.07;
@@ -48,4 +63,16 @@ export function standingHeight(season: Season, spot: Spot, heading: number, asho
     }),
   );
   return Math.max(...heights);
+}
+
+/** Everything that the player walks or sails around. */
+export function obstaclesIn(season: Season, planted: Iterable<number>, isDark: boolean): Obstacle[] {
+  const rival = { centre: RIVAL_SPOT, radius: season === 'summer' ? 2 : 1 };
+  const plots = Array.from(planted, (index) => ({ centre: cellCentre(index), radius: PLOT_RADIUS + 0.15 }));
+  if (!isDark) return [...plots, rival];
+  // A lantern on the edge of the rival's circle would leave a notch between them that traps the player.
+  const lanterns = LANTERN_SPOTS.filter(
+    ({ x, z }) => Math.hypot(x - RIVAL_SPOT.x, z - RIVAL_SPOT.z) > rival.radius,
+  ).map((centre) => ({ centre, radius: 0.5 }));
+  return [...plots, ...lanterns, rival];
 }
