@@ -27,6 +27,7 @@ import layouts from './layouts.json';
 import { buildMark } from './marks';
 import { Model } from './model';
 import { PROPS, islet } from './props';
+import { pushOut, shortestTurn } from './movement';
 import { seededRandom } from './random';
 import { THEMES, type Theme } from './themes';
 
@@ -36,7 +37,6 @@ const ISLET_RADIUS = 1.12;
 const ROAM = { x: 7, back: -6.2, front: 5.7 };
 const DRIFT_AREA = { width: 32, height: 12, depth: 28 };
 const SPEED = 7.5;
-const FULL_TURN = Math.PI * 2;
 
 export interface CellSpot {
   x: number;
@@ -234,8 +234,7 @@ export class World {
     const moved = { x: root.position.x - before.x, z: root.position.z - before.z };
     const speed = delta > 0 ? Math.hypot(moved.x, moved.z) / delta : 0;
     const heading = speed > 0.4 ? Math.atan2(moved.x, moved.z) : distance < 0.3 ? 0 : root.rotation.y;
-    const turn = ((heading - root.rotation.y + Math.PI * 3) % FULL_TURN) - Math.PI;
-    root.rotation.y += turn * Math.min(1, delta * 9);
+    root.rotation.y += shortestTurn(root.rotation.y, heading) * Math.min(1, delta * 9);
     this.player.animate(speed, delta, this.calm ? 0 : time, this.cheer);
   }
 
@@ -243,14 +242,8 @@ export class World {
   private keepOffPlots(position: Vector3): void {
     for (let index = 0; index < CELL_COUNT; index++) {
       if (this.season !== 'summer' && !this.marks.has(index)) continue;
-      const { x, z } = cellCentre(index);
-      const away = { x: position.x - x, z: position.z - z };
-      const distance = Math.hypot(away.x, away.z) || 0.001;
-      const limit = PLOT_RADIUS + 0.15;
-      if (distance < limit) {
-        position.x = x + (away.x / distance) * limit;
-        position.z = z + (away.z / distance) * limit;
-      }
+      const { x, z } = pushOut(position, cellCentre(index), PLOT_RADIUS + 0.15, this.target);
+      position.set(x, position.y, z);
     }
   }
 
@@ -261,6 +254,7 @@ export class World {
       const pop = 1 + 2.7 * (progress - 1) ** 3 + 1.7 * (progress - 1) ** 2;
       mark.group.scale.setScalar(Math.max(pop, 0.01));
       if (mark.winning && !this.calm) mark.group.position.y = 0.35 + Math.abs(Math.sin(time * 4)) * 0.45;
+      else if (mark.winning) mark.group.position.y = 0.7;
     }
   }
 
@@ -327,27 +321,27 @@ export class World {
   /** Nine plots with paths, or buoys at sea, drawing the classic grid between them. */
   private buildBoard(): Model {
     const board = new Model();
-    const [rim, top] = this.theme.plot;
+    const { plots } = this.theme;
     for (let index = 0; index < CELL_COUNT; index++) {
       const { x, z } = cellCentre(index);
-      if (this.season === 'summer') {
+      if (plots === null) {
         board.include(islet(ISLET_RADIUS), { at: [x, 0, z] });
       } else {
         board
-          .tube(PLOT_RADIUS, PLOT_RADIUS + 0.08, 0.2, rim, { at: [x, 0.08, z] }, 18)
-          .tube(PLOT_RADIUS - 0.12, PLOT_RADIUS - 0.12, 0.05, top, { at: [x, 0.2, z] }, 18);
+          .tube(PLOT_RADIUS, PLOT_RADIUS + 0.08, 0.2, plots.rim, { at: [x, 0.08, z] }, 18)
+          .tube(PLOT_RADIUS - 0.12, PLOT_RADIUS - 0.12, 0.05, plots.top, { at: [x, 0.2, z] }, 18);
       }
     }
 
     for (const offset of [-SPACING / 2, SPACING / 2]) {
-      if (this.season === 'summer') {
+      if (plots === null) {
         for (let along = -4.6; along <= 4.61; along += 0.92) {
           board.ball(0.11, '#fffaf0', { at: [offset, 0.06, along] }).ball(0.11, '#fffaf0', { at: [along, 0.06, offset] });
         }
       } else {
         board
-          .box([0.34, 0.06, SPACING * 3], this.theme.path, { at: [offset, 0.03, 0] })
-          .box([SPACING * 3, 0.06, 0.34], this.theme.path, { at: [0, 0.035, offset] });
+          .box([0.34, 0.06, SPACING * 3], plots.path, { at: [offset, 0.03, 0] })
+          .box([SPACING * 3, 0.06, 0.34], plots.path, { at: [0, 0.035, offset] });
       }
     }
     return board;
