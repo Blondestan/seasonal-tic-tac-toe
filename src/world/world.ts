@@ -29,14 +29,14 @@ import { Model } from './model';
 import { PROPS, islet } from './props';
 import { pushOut, shortestTurn } from './movement';
 import { seededRandom } from './random';
+import { ISLET_RADIUS, PLOT_RADIUS, SPACING, cellCentre, isAshore, standingHeight } from './terrain';
 import { THEMES, type Theme } from './themes';
 
-const SPACING = 3.3;
-const PLOT_RADIUS = 1.3;
-const ISLET_RADIUS = 1.12;
 const ROAM = { x: 7, back: -6.2, front: 5.7 };
 const DRIFT_AREA = { width: 32, height: 12, depth: 28 };
 const SPEED = 7.5;
+/** The rival keeps its spot. At sea it sits on an island of its own. */
+const RIVAL_SPOT = { x: 3.3, z: -6.4 };
 
 export interface CellSpot {
   x: number;
@@ -52,10 +52,6 @@ interface PlacedMark {
 
 export function layoutCount(season: Season): number {
   return layouts[season].length;
-}
-
-function cellCentre(index: number): { x: number; z: number } {
-  return { x: ((index % 3) - 1) * SPACING, z: (Math.floor(index / 3) - 1) * SPACING };
 }
 
 /** The 3D landscape. It shows the match but knows nothing about the rules. */
@@ -74,6 +70,7 @@ export class World {
   private lastFrame = 0;
   private rivalHop = 0;
   private cheer = 0;
+  private ashore = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -95,7 +92,7 @@ export class World {
     this.scene.add(ground, this.buildBoard().build(), buildScenery(season, layout).build());
 
     this.rival = buildRival(season);
-    this.rival.position.set(3.3, 0, -6.4);
+    this.rival.position.set(RIVAL_SPOT.x, 0, RIVAL_SPOT.z);
     this.rival.rotation.y = -0.3;
     this.player = new Player(season);
     this.player.root.position.set(0, 0, ROAM.front);
@@ -159,9 +156,10 @@ export class World {
     if (hit) this.walkTo(hit.x, hit.z);
   }
 
+  /** Walks onto a free plot, or up to the front edge of a planted one. */
   walkToCell(index: number): void {
     const { x, z } = cellCentre(index);
-    this.walkTo(x, z + PLOT_RADIUS + 0.3);
+    this.walkTo(x, this.marks.has(index) ? z + PLOT_RADIUS + 0.3 : z);
   }
 
   /** Makes the marks on the ground match the board. */
@@ -229,21 +227,33 @@ export class World {
       root.position.x += (gap.x / distance) * step;
       root.position.z += (gap.z / distance) * step;
     }
-    this.keepOffPlots(root.position);
+    this.keepClear(root.position, SPEED * 1.5 * delta);
 
     const moved = { x: root.position.x - before.x, z: root.position.z - before.z };
     const speed = delta > 0 ? Math.hypot(moved.x, moved.z) / delta : 0;
     const heading = speed > 0.4 ? Math.atan2(moved.x, moved.z) : distance < 0.3 ? 0 : root.rotation.y;
     root.rotation.y += shortestTurn(root.rotation.y, heading) * Math.min(1, delta * 9);
-    this.player.animate(speed, delta, this.calm ? 0 : time, this.cheer);
+    this.ashore = this.season === 'summer' && isAshore(root.position, this.ashore);
+    this.player.animate({
+      speed,
+      delta,
+      time: this.calm ? 0 : time,
+      cheer: this.cheer,
+      ground: standingHeight(this.season, root.position, root.rotation.y, this.ashore),
+      afloat: !this.ashore,
+    });
   }
 
-  /** The player walks around planted plots, and a boat sails around every island. */
-  private keepOffPlots(position: Vector3): void {
-    for (let index = 0; index < CELL_COUNT; index++) {
-      if (this.season !== 'summer' && !this.marks.has(index)) continue;
-      const { x, z } = pushOut(position, cellCentre(index), PLOT_RADIUS + 0.15, this.target);
-      position.set(x, position.y, z);
+  /** Leads the player around the rival and the planted plots, without sudden jumps. */
+  private keepClear(position: Vector3, longestStep: number): void {
+    const obstacles = [...this.marks.keys()].map((index) => ({ centre: cellCentre(index), radius: PLOT_RADIUS + 0.15 }));
+    obstacles.push({ centre: RIVAL_SPOT, radius: this.season === 'summer' ? 2 : 1 });
+    for (const { centre, radius } of obstacles) {
+      const { x, z } = pushOut(position, centre, radius, this.target);
+      const distance = Math.hypot(x - position.x, z - position.z);
+      const part = distance > longestStep ? longestStep / distance : 1;
+      position.x += (x - position.x) * part;
+      position.z += (z - position.z) * part;
     }
   }
 

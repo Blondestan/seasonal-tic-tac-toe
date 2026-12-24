@@ -9,65 +9,108 @@ const SKIN = '#e8b48c';
 const HAIR = '#4a2f20';
 const FRAME = '#17171a';
 
+const HIP = 0.55;
+const BOARDING_SECONDS = 0.35;
+
+export interface Motion {
+  speed: number;
+  /** Seconds since the last frame. */
+  delta: number;
+  /** Seconds on a running clock, for swaying. */
+  time: number;
+  /** From 0 to 1. */
+  cheer: number;
+  ground: number;
+  afloat: boolean;
+}
+
 /** Dave, after the profile picture: brown curls, dark glasses, a short beard and a charcoal hoodie. */
 export class Player {
   readonly root = new Group();
   private readonly body = new Group();
+  /** Everything above the hip, so that leaning forward never tips the legs and skis. */
+  private readonly upper = new Group();
   private readonly legs: Group[] = [];
   private readonly arms: Group[] = [];
   private readonly boat: Group | null = null;
   private stride = 0;
+  private height = 0;
+  /** 1 when sitting in the boat, 0 when on foot, and in between during the hop. */
+  private aboard = 0;
 
   constructor(private readonly season: Season) {
-    this.body.add(torso(season).build(), head().build());
+    const onSkis = season === 'winter';
+    const chest = new Group();
+    chest.add(torso(season).build(), head().build());
+    chest.position.y = -HIP;
+    this.upper.position.y = HIP;
+    this.upper.add(chest);
+    this.body.add(this.upper);
     for (const side of [-1, 1]) {
-      this.legs.push(this.limb(leg(season === 'winter'), side * 0.16, 0.55));
-      this.arms.push(this.limb(arm(season === 'winter'), side * 0.37, 1.12));
+      this.legs.push(attach(this.body, leg(onSkis), side * 0.16, HIP));
+      this.arms.push(attach(chest, arm(onSkis), side * 0.37, 1.12));
     }
     this.root.add(this.body);
     if (season === 'summer') {
       this.boat = rowingBoat().build();
       this.root.add(this.boat);
-      this.body.scale.setScalar(0.72);
-      this.body.position.set(0, 0.12, -0.1);
+      this.body.scale.setScalar(0.78);
+      this.aboard = 1;
     }
   }
 
-  /** Moves the limbs for the current speed. `time` is in seconds. */
-  animate(speed: number, delta: number, time: number, cheer: number): void {
+  get isInBoat(): boolean {
+    return this.boat?.visible ?? false;
+  }
+
+  animate({ speed, delta, time, cheer, ground, afloat }: Motion): void {
     const effort = Math.min(speed / 4, 1);
     this.stride += speed * delta * 2.6;
     const swing = Math.sin(this.stride) * 0.75 * effort;
-    const [leftLeg, rightLeg] = this.legs;
-    const [leftArm, rightArm] = this.arms;
-    if (!leftLeg || !rightLeg || !leftArm || !rightArm) return;
+    // Climbing is quick and sinking is slower, so feet never dip into a step.
+    this.height += (ground - this.height) * Math.min(1, delta * (ground > this.height ? 30 : 12));
 
-    if (this.season === 'summer') {
-      this.root.rotation.z = Math.sin(time * 1.7) * 0.05;
-      this.root.position.y = Math.sin(time * 2.1) * 0.05;
-    } else if (this.season === 'winter') {
-      this.body.rotation.x = effort * 0.22;
-      leftArm.rotation.x = rightArm.rotation.x = -0.5 + swing * 0.7;
+    this.board(afloat, delta);
+    if (this.season === 'winter') {
+      this.upper.rotation.x = effort * 0.25;
+      this.swing(this.arms, -0.5 + swing * 0.7, -0.5 + swing * 0.7);
     } else {
-      leftLeg.rotation.x = swing;
-      rightLeg.rotation.x = -swing;
-      leftArm.rotation.x = -swing;
-      rightArm.rotation.x = swing;
-      this.body.position.y = Math.abs(Math.cos(this.stride)) * 0.05 * effort;
+      const stepping = 1 - this.aboard;
+      this.swing(this.legs, swing * stepping, -swing * stepping);
+      this.swing(this.arms, -swing * stepping, swing * stepping);
     }
+    this.arms.forEach((joint, index) => {
+      joint.rotation.z = (index === 0 ? -1 : 1) * (0.12 + cheer * 2.5);
+    });
 
-    leftArm.rotation.z = -0.12 - cheer * 2.5;
-    rightArm.rotation.z = 0.12 + cheer * 2.5;
-    if (cheer > 0) this.root.position.y = Math.abs(Math.sin(time * 8)) * 0.4 * cheer;
-    else if (this.season !== 'summer') this.root.position.y = 0;
+    const bounce = Math.abs(Math.cos(this.stride)) * 0.05 * effort * (this.season === 'winter' ? 0 : 1 - this.aboard);
+    const hop = Math.sin(this.aboard * Math.PI) * 0.45;
+    this.body.position.set(0, 0.12 * this.aboard + bounce + hop, -0.1 * this.aboard);
+    this.root.rotation.z = Math.sin(time * 1.7) * 0.05 * this.aboard;
+    this.root.position.y =
+      this.height + Math.sin(time * 2.1) * 0.05 * this.aboard + Math.abs(Math.sin(time * 8)) * 0.4 * cheer;
   }
 
-  private limb(model: Model, x: number, y: number): Group {
-    const joint = model.build();
-    joint.position.set(x, y, 0);
-    this.body.add(joint);
-    return joint;
+  /** The boat shrinks away while the player hops out, and grows back for the hop in. */
+  private board(afloat: boolean, delta: number): void {
+    if (!this.boat) return;
+    const step = delta / BOARDING_SECONDS;
+    this.aboard = afloat ? Math.min(1, this.aboard + step) : Math.max(0, this.aboard - step);
+    this.boat.visible = this.aboard > 0;
+    this.boat.scale.setScalar(Math.max(this.aboard, 0.01));
   }
+
+  private swing([left, right]: Group[], leftAngle: number, rightAngle: number): void {
+    if (left) left.rotation.x = leftAngle;
+    if (right) right.rotation.x = rightAngle;
+  }
+}
+
+function attach(parent: Group, model: Model, x: number, y: number): Group {
+  const joint = model.build();
+  joint.position.set(x, y, 0);
+  parent.add(joint);
+  return joint;
 }
 
 function torso(season: Season): Model {
@@ -119,11 +162,11 @@ function head(): Model {
 function leg(onSki: boolean): Model {
   const model = new Model()
     .box([0.22, 0.46, 0.24], '#34507a', { at: [0, -0.22, 0] })
-    .box([0.24, 0.13, 0.36], '#f4efe6', { at: [0, -0.48, 0.05] });
+    .box([0.24, 0.13, 0.36], '#f4efe6', { at: [0, onSki ? -0.42 : -0.48, 0.05] });
   if (onSki) {
     model
-      .box([0.17, 0.04, 1.7], '#b0232c', { at: [0, -0.56, 0.1] })
-      .box([0.17, 0.04, 0.3], '#b0232c', { at: [0, -0.5, 1.05], turn: [-0.45, 0, 0] });
+      .box([0.19, 0.06, 1.45], '#b0232c', { at: [0, -0.51, 0.02] })
+      .box([0.19, 0.06, 0.28], '#b0232c', { at: [0, -0.45, 0.85], turn: [-0.5, 0, 0] });
   }
   return model;
 }
@@ -132,7 +175,7 @@ function arm(withPole: boolean): Model {
   const model = new Model()
     .box([0.17, 0.5, 0.2], HOODIE_SHADE, { at: [0, -0.22, 0] })
     .ball(0.1, withPole ? '#b0232c' : SKIN, { at: [0, -0.51, 0] });
-  if (withPole) model.tube(0.02, 0.02, 1.25, '#26303a', { at: [0, -0.62, -0.18], turn: [0.45, 0, 0] }, 5);
+  if (withPole) model.tube(0.02, 0.02, 1.05, '#26303a', { at: [0, -0.54, -0.18], turn: [0.45, 0, 0] }, 5);
   return model;
 }
 
