@@ -116,6 +116,40 @@ test('a double click or a held Enter on "Play again" does nothing more', async (
   await expect(page.locator('.cell', { hasText: /X|O/ })).toHaveCount(0);
 });
 
+for (const { timezoneId, season, title } of [
+  { timezoneId: 'Europe/Zagreb', season: 'winter', title: 'Tic-tac-toe in the snow' },
+  { timezoneId: 'Australia/Sydney', season: 'summer', title: 'Tic-tac-toe on the high seas' },
+]) {
+  test.describe(`in December in ${timezoneId}`, () => {
+    test.use({ timezoneId });
+
+    test(`auto means ${season}, and another season can still be chosen`, async ({ page }) => {
+      await page.clock.setFixedTime(new Date('2026-12-24T10:00:00Z'));
+      await page.goto('/');
+      const current = page.locator('.seasons [aria-current]');
+      await expect(page).toHaveTitle(title);
+      await expect(current).toHaveText(`Auto (${season})`);
+
+      await page.getByRole('link', { name: 'Autumn' }).click();
+      await expect(page).toHaveTitle('Tic-tac-toe at the harvest');
+      await expect(current).toHaveText('Autumn');
+
+      await page.getByRole('link', { name: 'Auto' }).click();
+      await expect(page).toHaveTitle(title);
+      await expect(current).toHaveText(`Auto (${season})`);
+    });
+  });
+}
+
+test('links back to the main page, and shows no ring on hover', async ({ page }) => {
+  await page.goto('/?season=spring');
+  await goOutside(page, 'friend');
+  await expect(page.locator('#home')).toBeVisible();
+  await expect(page.locator('#home')).toHaveAttribute('href', 'https://blondestan.github.io/');
+  await cell(page, 5).hover();
+  await expect(cell(page, 5)).toHaveCSS('box-shadow', 'none');
+});
+
 test('a hostile address cannot inject anything', async ({ page }) => {
   const problems = watchForProblems(page);
   const attack = encodeURIComponent('"><img src=x onerror=document.title="hacked">');
@@ -166,6 +200,7 @@ test('works inside the sandboxed frame that the personal page uses', async ({ pa
   const game = page.frameLocator('iframe');
   await game.locator('#begin').click();
   await expect(game.locator('#scroll')).toBeHidden();
+  await expect(game.locator('#home')).toBeHidden();
   await game.locator('.cell').nth(4).click();
   await expect(game.locator('.cell').nth(4)).toHaveText('X');
   // Browsers note that a framed page may not take the focus by itself. That is fine here.

@@ -9,6 +9,14 @@ import { chooseCell } from './opponent';
 
 const THINKING_MILLISECONDS = 700;
 
+export interface Setting {
+  season: Season;
+  /** The season that the date and hemisphere give. */
+  automatic: Season;
+  isAutomatic: boolean;
+  layout: number;
+}
+
 /** Connects the match, the scroll, the board buttons and the 3D world. */
 export class Game {
   private readonly words: Words;
@@ -24,10 +32,8 @@ export class Game {
   private thinking = 0;
   private rivalCell: number | null = null;
 
-  constructor(
-    private readonly season: Season,
-    private readonly layout: number,
-  ) {
+  constructor(private readonly setting: Setting) {
+    const { season } = setting;
     this.words = WORDS[season];
     document.documentElement.dataset.season = season;
     document.title = this.words.title;
@@ -36,15 +42,21 @@ export class Game {
       (index) => this.pick(index),
       (index) => this.world?.walkToCell(index),
     );
-    this.scroll = new Scroll(this.words, season, this.calm, (opponent) => this.playAgainst(opponent));
+    this.scroll = new Scroll(this.words, setting, this.calm, (opponent) => this.playAgainst(opponent));
     this.again.addEventListener('click', () => this.nextRound());
-    find('#open-scroll', HTMLButtonElement).addEventListener('click', (event) => {
-      // The second half of a double click on "Play again" can land here as the buttons move.
-      if (event.detail < 2) this.scroll.open();
-    });
+    find('#open-scroll', HTMLButtonElement).addEventListener('click', () => this.scroll.open());
+    // The buttons move when "Play again" hides, so the second half of a double click could hit another one.
+    const ignoreSecondClick = (event: MouseEvent) => {
+      if (event.detail < 2) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    find('.actions', HTMLElement).addEventListener('click', ignoreSecondClick, { capture: true });
   }
 
   start(): void {
+    // A page that embeds the game has its own way back, and a framed link could not leave the frame.
+    find('#home', HTMLAnchorElement).hidden = window.parent !== window;
     this.enterWorld();
     this.refresh();
     this.scroll.open();
@@ -53,7 +65,7 @@ export class Game {
   private enterWorld(): void {
     const canvas = find('#world', HTMLCanvasElement);
     try {
-      this.world = new World(canvas, this.season, this.layout, this.calm);
+      this.world = new World(canvas, this.setting.season, this.setting.layout, this.calm);
     } catch {
       this.leaveWorld();
       return;
@@ -100,8 +112,8 @@ export class Game {
 
   private pick(index: number): void {
     if (this.isRivalTurn() || !this.match.play(index)) return;
-    this.world?.walkToCell(index);
     this.refresh();
+    this.world?.walkToCell(index);
     this.letRivalMove();
   }
 

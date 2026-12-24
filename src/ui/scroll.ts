@@ -1,4 +1,4 @@
-import type { Season } from '../season';
+import type { Setting } from '../game/game';
 import type { Words } from '../words';
 import { find } from './dom';
 
@@ -14,7 +14,7 @@ export class Scroll {
 
   constructor(
     words: Words,
-    season: Season,
+    { season, automatic, isAutomatic }: Setting,
     private readonly calm: boolean,
     private readonly onClose: (opponent: Opponent) => void,
   ) {
@@ -23,7 +23,8 @@ export class Scroll {
     const begin = find('#begin', HTMLButtonElement);
     begin.textContent = words.begin;
     begin.addEventListener('click', () => this.close());
-    find(`.seasons a[data-to="${season}"]`, HTMLAnchorElement).setAttribute('aria-current', 'page');
+    find('.seasons a[data-to="auto"]', HTMLAnchorElement).textContent = `Auto (${automatic})`;
+    find(`.seasons a[data-to="${isAutomatic ? 'auto' : season}"]`, HTMLAnchorElement).setAttribute('aria-current', 'page');
 
     find('.scroll fieldset', HTMLFieldSetElement).addEventListener('keydown', (event) => {
       if (event.key === 'Enter') this.close();

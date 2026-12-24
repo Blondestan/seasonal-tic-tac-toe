@@ -5,6 +5,7 @@ A static Three.js and TypeScript game. No framework, server, storage or network 
 ## Commands
 
 - `npm run dev`, `npm run build`, `npm run lint`, `npm test`, `npm run test:tools`, `npm run test:e2e`
+- `python3 tools/generate_southern_zones.py` refreshes the time zones south of the equator (needs `/usr/share/zoneinfo`).
 - `npm run layouts` after changing `tools/generate_layouts.py`. Commit the JSON it writes, because CI compares them.
 - If Playwright's own browser is missing, set `CHROMIUM_PATH` to an installed Chromium.
 
@@ -12,6 +13,8 @@ A static Three.js and TypeScript game. No framework, server, storage or network 
 
 - `src/game`: `rules`, `opponent` and `match` are pure logic. `game.ts` connects everything.
 - `src/world`: the 3D scene. `model.ts` bakes low-poly parts, `props.ts` holds scenery, `themes.ts` holds colours.
+- `src/world/terrain.ts`: ground heights and island shores. `characters.ts` holds the player, the boat and the rivals.
+- `src/season.ts`: the season from the address, or from the month and hemisphere.
 - `src/ui`: the scroll and the nine real buttons that lie over the 3D plots.
 - `src/words.ts`: all seasonal text.
 

@@ -82,9 +82,6 @@ p {
 .cell[aria-disabled='true'] {
   cursor: default;
 }
-.cell[aria-disabled='false']:hover {
-  box-shadow: 0 0 0 4px var(--paper);
-}
 .cell:focus-visible {
   outline: 4px solid var(--ink);
   outline-offset: 0;
@@ -120,7 +117,11 @@ p {
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.75rem;
+  width: max-content;
+  max-width: calc(100% - 1rem);
 }
 button {
   font-family: inherit;
@@ -132,10 +133,11 @@ button {
   border: 0;
   border-radius: 6px;
   font: 700 1.4rem/1.2 var(--display);
+  text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
 }
-.seal[hidden] {
+.actions [hidden] {
   display: none;
 }
 .seal {
@@ -152,7 +154,7 @@ button {
 .tag:hover {
   background: color-mix(in srgb, var(--paper) 88%, var(--ink));
 }
-.actions button {
+.actions > * {
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
 }
 
