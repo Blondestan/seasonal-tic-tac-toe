@@ -19,8 +19,8 @@
     "layouts:check": "python3 tools/generate_layouts.py --check"
   },
   "dependencies": {
-    "@fontsource/alegreya": "^5.3.1",
-    "@fontsource/almendra": "^5.3.1",
+    "@fontsource/alegreya": "^6.0.1",
+    "@fontsource/almendra": "^6.0.0",
     "three": "^0.188.0"
   },
   "devDependencies": {
@@ -30,7 +30,7 @@
     "@types/three": "^0.188.0",
     "eslint": "^10.17.0",
     "typescript": "~6.0",
-    "typescript-eslint": "^8.77.0",
+    "typescript-eslint": "^8.79.0",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
